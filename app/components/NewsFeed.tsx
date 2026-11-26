@@ -61,6 +61,9 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
           AI impact analysis failed: {data.aiError}
         </p>
       )}
+      {data?.aiQueued && !data.aiError && (
+        <p className="mb-3 text-xs text-neutral-500">Some headlines are queued for AI analysis (free-tier rate limit). They fill in within a few minutes.</p>
+      )}
       {error && !data && <p role="alert" className="text-sm text-red-400">Couldn&apos;t load news.</p>}
       {!data && !error && <p className="text-sm text-neutral-500">Loading news…</p>}
       {data && items.length === 0 && <p className="text-sm text-neutral-500">No recent news{coin ? ` mentioning ${coin}` : ""}.</p>}
@@ -97,7 +100,7 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
               {item.analysis && effects.length === 0 && !coin && (
                 <p className="text-xs text-neutral-500">AI: no significant price impact expected.</p>
               )}
-              {data?.aiEnabled && !item.analysis && <p className="text-xs text-neutral-600">Not analyzed yet.</p>}
+              {data?.aiEnabled && !item.analysis && <p className="text-xs text-neutral-600">{data.aiQueued ? "Queued for analysis…" : "Not analyzed yet."}</p>}
             </li>
           );
         })}

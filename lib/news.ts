@@ -16,7 +16,8 @@ const CONCURRENCY = 3; // gpt-oss-120b free tier: 30 req/min, 8K tokens/min
 const DEFAULT_MODEL = "openai/gpt-oss-120b"; // llama-3.3-70b-versatile was retired by Groq on 2026-08-16
 
 export type NewsItem = Article & { analysis: Impact | null };
-export type NewsResponse = { items: NewsItem[]; aiEnabled: boolean; aiError: string | null; updatedAt: number };
+// aiQueued: Groq rate limit hit; remaining headlines fill in on later refreshes (normal after a deploy).
+export type NewsResponse = { items: NewsItem[]; aiEnabled: boolean; aiError: string | null; aiQueued: boolean; updatedAt: number };
 
 const SYSTEM = `You are a professional crypto market analyst. Given one news headline and summary, judge its likely price effect on each coin it plausibly moves.
 Only use these tickers: ${COINS.join(", ")}.
@@ -84,15 +85,17 @@ export async function getNews(): Promise<NewsResponse> {
   const aiEnabled = Boolean(process.env.GROQ_API_KEY);
   const analyses: (Impact | null)[] = [];
   let aiError: string | null = null;
+  let aiQueued = false;
   // A few calls at a time, newest first. Stop on rate limit or auth/model errors: the rest retry next refresh.
   const queue = aiEnabled ? articles.slice(0, MAX_ANALYZED).map((a, i) => [a, i] as const) : [];
   const worker = async () => {
-    for (let next = queue.shift(); next && !aiError; next = queue.shift()) {
+    for (let next = queue.shift(); next && !aiError && !aiQueued; next = queue.shift()) {
       const [a, i] = next;
       try {
         const r = await analyze(a.title, a.summary);
         if (r.error === undefined) analyses[i] = r.impact;
-        else if (r.status < 500) aiError = r.error; // 429 / bad key / retired model: stop; 5xx: skip this one
+        else if (r.status === 429) aiQueued = true; // stop; the rest are analyzed on the next refresh
+        else if (r.status < 500) aiError = r.error; // bad key / retired model: stop and show why; 5xx: skip this one
       } catch (e) {
         console.error("Groq request failed", e); // network error: skip this headline
       }
@@ -104,6 +107,7 @@ export async function getNews(): Promise<NewsResponse> {
     items: articles.map((a, i) => ({ ...a, analysis: analyses[i] ?? null })),
     aiEnabled,
     aiError,
+    aiQueued,
     updatedAt: Date.now(),
   };
 }
