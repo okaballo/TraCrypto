@@ -11,10 +11,12 @@ const FEEDS: [source: string, url: string][] = [
   ["Bitcoin Magazine", "https://bitcoinmagazine.com/.rss/full/"],
 ];
 const MAX_ARTICLES = 40;
-const MAX_ANALYZED = 20; // per refresh; keeps a cold start under Groq's free-tier requests/minute
+const MAX_ANALYZED = 20; // newest headlines analyzed; already-analyzed ones come from cache for free
+const CONCURRENCY = 3; // gpt-oss-120b free tier: 30 req/min, 8K tokens/min
+const DEFAULT_MODEL = "openai/gpt-oss-120b"; // llama-3.3-70b-versatile was retired by Groq on 2026-08-16
 
 export type NewsItem = Article & { analysis: Impact | null };
-export type NewsResponse = { items: NewsItem[]; aiEnabled: boolean; updatedAt: number };
+export type NewsResponse = { items: NewsItem[]; aiEnabled: boolean; aiError: string | null; updatedAt: number };
 
 const SYSTEM = `You are a professional crypto market analyst. Given one news headline and summary, judge its likely price effect on each coin it plausibly moves.
 Only use these tickers: ${COINS.join(", ")}.
@@ -22,18 +24,24 @@ Market-wide or macro news (rates, regulation, ETFs, exchange failures) affects a
 If the news is unlikely to move any listed coin, return an empty effects array. Don't invent facts beyond the text.
 Reply ONLY with JSON: {"effects":[{"coin":"BTC","sentiment":"bullish|bearish|neutral","impact":"low|medium|high","reason":"1-2 sentences on why, for a trader"}],"horizon":"hours|days|weeks"}`;
 
-/** One Groq call per headline, cached remotely for days. Throws on failure so a failed call is never cached. */
-async function analyze(title: string, summary: string): Promise<Impact | null> {
+type Analyzed = { impact: Impact | null; error?: undefined } | { impact?: undefined; error: string; status: number };
+
+/**
+ * One Groq call per headline. Successes are cached remotely for days; failures only for seconds so they retry.
+ * Errors are returned as data, not thrown: thrown errors lose their message crossing the cache boundary in production.
+ */
+async function analyze(title: string, summary: string): Promise<Analyzed> {
   "use cache: remote";
-  cacheLife("days");
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+      model: process.env.GROQ_MODEL || DEFAULT_MODEL,
       temperature: 0.2,
-      max_tokens: 500,
+      max_completion_tokens: 1024, // reasoning models spend part of this thinking
+      reasoning_effort: "low",
+      include_reasoning: false,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SYSTEM },
@@ -41,9 +49,14 @@ async function analyze(title: string, summary: string): Promise<Impact | null> {
       ],
     }),
   });
-  if (!res.ok) throw new Error(`Groq ${res.status}`);
+  if (!res.ok) {
+    cacheLife("seconds");
+    const body = await res.json().catch(() => null);
+    return { status: res.status, error: `Groq ${res.status}: ${String(body?.error?.message ?? res.statusText).slice(0, 200)}` };
+  }
+  cacheLife("days");
   const data = await res.json();
-  return parseImpact(data.choices?.[0]?.message?.content ?? "", COINS);
+  return { impact: parseImpact(data.choices?.[0]?.message?.content ?? "", COINS) };
 }
 
 async function fetchFeed([source, url]: [string, string]): Promise<Article[]> {
@@ -69,13 +82,28 @@ export async function getNews(): Promise<NewsResponse> {
     .slice(0, MAX_ARTICLES);
 
   const aiEnabled = Boolean(process.env.GROQ_API_KEY);
-  const analyses = aiEnabled
-    ? await Promise.allSettled(articles.slice(0, MAX_ANALYZED).map((a) => analyze(a.title, a.summary)))
-    : [];
+  const analyses: (Impact | null)[] = [];
+  let aiError: string | null = null;
+  // A few calls at a time, newest first. Stop on rate limit or auth/model errors: the rest retry next refresh.
+  const queue = aiEnabled ? articles.slice(0, MAX_ANALYZED).map((a, i) => [a, i] as const) : [];
+  const worker = async () => {
+    for (let next = queue.shift(); next && !aiError; next = queue.shift()) {
+      const [a, i] = next;
+      try {
+        const r = await analyze(a.title, a.summary);
+        if (r.error === undefined) analyses[i] = r.impact;
+        else if (r.status < 500) aiError = r.error; // 429 / bad key / retired model: stop; 5xx: skip this one
+      } catch (e) {
+        console.error("Groq request failed", e); // network error: skip this headline
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
   return {
-    items: articles.map((a, i) => ({ ...a, analysis: analyses[i]?.status === "fulfilled" ? analyses[i].value : null })),
+    items: articles.map((a, i) => ({ ...a, analysis: analyses[i] ?? null })),
     aiEnabled,
+    aiError,
     updatedAt: Date.now(),
   };
 }

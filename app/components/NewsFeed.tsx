@@ -56,6 +56,11 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
           AI impact analysis is off. Set <code>GROQ_API_KEY</code> to enable it.
         </p>
       )}
+      {data?.aiError && (
+        <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+          AI impact analysis failed: {data.aiError}
+        </p>
+      )}
       {error && !data && <p role="alert" className="text-sm text-red-400">Couldn&apos;t load news.</p>}
       {!data && !error && <p className="text-sm text-neutral-500">Loading news…</p>}
       {data && items.length === 0 && <p className="text-sm text-neutral-500">No recent news{coin ? ` mentioning ${coin}` : ""}.</p>}

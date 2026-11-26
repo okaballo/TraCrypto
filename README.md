@@ -1,6 +1,6 @@
 # TraCrypto
 
-Live crypto prices, key levels, news impact (Groq `llama-3.3-70b-versatile`), and analyst outlooks.
+Live crypto prices, key levels, news impact (Groq `openai/gpt-oss-120b`), and analyst outlooks.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ Prices, charts and news need no keys. Only the AI impact analysis needs `GROQ_AP
 ## How news works
 
 - `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine (cached 2 min).
-- The 20 newest headlines are sent to Groq one by one; each result is cached for days (`use cache: remote`), so a headline is analyzed once.
+- The 20 newest headlines are sent to Groq, 3 at a time (stops on rate limit / errors and shows the error on the page); each result is cached for days (`use cache: remote`), so a headline is analyzed once.
 - Model output is validated (`lib/impact.ts`) before it reaches the page.
 
 ## Analyst targets
