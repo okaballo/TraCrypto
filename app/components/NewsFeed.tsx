@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { COIN_NAMES } from "@/lib/coins";
 import type { Effect } from "@/lib/impact";
-import type { NewsItem, NewsResponse } from "@/lib/news";
+import type { NewsItem } from "@/lib/news";
+import { useNews } from "@/lib/useNews";
 
 const SENTIMENT_STYLE: Record<Effect["sentiment"], string> = {
   bullish: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -22,23 +22,7 @@ const mentions = (item: NewsItem, coin: string) =>
   new RegExp(`\\b(${[coin, ...(COIN_NAMES[coin] ?? [])].join("|")})\\b`, "i").test(`${item.title} ${item.summary}`);
 
 export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: number }) {
-  const [data, setData] = useState<NewsResponse | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch("/api/news")
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((d: NewsResponse) => alive && (setData(d), setError(false)))
-        .catch(() => alive && setError(true));
-    load();
-    const id = setInterval(load, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
+  const { data, error } = useNews();
 
   const items = (data?.items ?? [])
     .filter((i) => !coin || i.analysis?.effects.some((e) => e.coin === coin) || mentions(i, coin))

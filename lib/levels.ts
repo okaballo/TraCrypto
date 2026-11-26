@@ -1,6 +1,6 @@
 // Pure technical-analysis helpers. No imports so Node can run the tests directly (node --test).
 
-export type Candle = { time: number; open: number; high: number; low: number; close: number };
+export type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 
 /** Exponential moving average, seeded with the SMA of the first `period` values. Indexes before that are NaN. */
 export function ema(values: number[], period: number): number[] {
@@ -87,4 +87,53 @@ export function swingZones(candles: Candle[], current: number, n = 5, tolerance 
       .sort((a, b) => Math.abs(a.price - current) - Math.abs(b.price - current))
       .slice(0, perSide);
   return [...near("resistance"), ...near("support")].sort((a, b) => b.price - a.price);
+}
+
+export type Break = {
+  level: number;
+  direction: "up" | "down";
+  time: number; // open time of the candle that closed through the level
+  volumeConfirmed: boolean;
+  status: "broken" | "retesting" | "failed";
+};
+
+/**
+ * Most recent break of `level` within the last `lookback` CLOSED candles (pass closed candles only).
+ * A break = a close beyond the level by `margin` (fraction) after a close on the other side.
+ * Status: a close back through the level (or an opposite break within `failWithin` candles) = failed;
+ * a wick back to within the margin that holds = retesting (role reversal); otherwise broken.
+ * Volume confirms when the breaking candle traded >= `volumeFactor` x the average of the 20 candles before it.
+ */
+export function detectBreak(candles: Candle[], level: number, margin = 0.005, lookback = 12, volumeFactor = 1.5, failWithin = 3): Break | null {
+  const above = level * (1 + margin);
+  const below = level * (1 - margin);
+  const crosses: { i: number; direction: Break["direction"] }[] = [];
+  for (let i = Math.max(1, candles.length - lookback); i < candles.length; i++) {
+    const prev = candles[i - 1].close;
+    const close = candles[i].close;
+    if (close > above && prev <= level) crosses.push({ i, direction: "up" });
+    else if (close < below && prev >= level) crosses.push({ i, direction: "down" });
+  }
+  if (crosses.length === 0) return null;
+
+  let last = crosses[crosses.length - 1];
+  const before = crosses[crosses.length - 2];
+  // A quick opposite cross is the earlier breakout failing, not a new break.
+  const reversed = before && before.direction !== last.direction && last.i - before.i <= failWithin;
+  if (reversed) last = before;
+
+  const { i, direction } = last;
+  const c = candles[i];
+  const vols = candles.slice(Math.max(0, i - 20), i).map((k) => k.volume ?? NaN);
+  const avg = vols.reduce((a, b) => a + b, 0) / vols.length;
+  const after = candles.slice(i + 1);
+  const failed = reversed || after.some((k) => (direction === "up" ? k.close < level : k.close > level));
+  const retest = after.some((k) => (direction === "up" ? k.low <= above : k.high >= below));
+  return {
+    level,
+    direction,
+    time: c.time,
+    volumeConfirmed: (c.volume ?? 0) >= volumeFactor * avg, // NaN avg (no volume data) -> false
+    status: failed ? "failed" : retest ? "retesting" : "broken",
+  };
 }

@@ -3,21 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, createChart, LineSeries, LineStyle, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { API, WS } from "@/lib/binance";
-import { ema, pivots, rsi, swingZones, type Candle, type Zone } from "@/lib/levels";
+import { detectBreak, ema, pivots, rsi, swingZones, type Break, type Candle, type Zone } from "@/lib/levels";
 import { usd } from "@/lib/format";
 import AnalystOutlook from "./AnalystOutlook";
+import Signals from "./Signals";
 
 const TIMEFRAMES = { "1h": "1d", "4h": "1d", "1d": "1w", "1w": "1M" } as const; // chart interval -> pivot period
 type Tf = keyof typeof TIMEFRAMES;
 
-type Kline = [number, string, string, string, string, ...unknown[]];
-const toCandle = (k: Kline): Candle => ({ time: k[0] / 1000, open: +k[1], high: +k[2], low: +k[3], close: +k[4] });
+type Kline = [number, string, string, string, string, string, ...unknown[]];
+const toCandle = (k: Kline): Candle => ({ time: k[0] / 1000, open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
 const getKlines = (pair: string, interval: string, limit: number) =>
   fetch(`${API}/klines?symbol=${pair}&interval=${interval}&limit=${limit}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((rows: Kline[]) => rows.map(toCandle));
 
-type Analysis = { price: number; pivots: ReturnType<typeof pivots>; zones: Zone[]; rsi: number; ema20: number; ema50: number; ema200: number };
+type Analysis = { price: number; pivots: ReturnType<typeof pivots>; zones: Zone[]; breaks: Break[]; rsi: number; ema20: number; ema50: number; ema200: number };
+type Trend = "Uptrend" | "Downtrend" | "Mixed" | null;
+const trendOf = (a: Analysis): Trend =>
+  Number.isNaN(a.ema200) ? null : a.price > a.ema50 && a.ema50 > a.ema200 ? "Uptrend" : a.price < a.ema50 && a.ema50 < a.ema200 ? "Downtrend" : "Mixed";
 
 export default function CoinChart({ coin }: { coin: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -49,7 +53,10 @@ export default function CoinChart({ coin }: { coin: string }) {
     chart.panes()[1]?.setHeight(100);
 
     let data: Candle[] = [];
+    let zones: Zone[] = [];
     let closed = false;
+    // Only closed candles count for breaks: the last one is still forming.
+    const findBreaks = () => zones.flatMap((z) => detectBreak(data.slice(0, -1), z.price) ?? []);
     let ws: WebSocket | undefined;
 
     const redrawIndicators = () => {
@@ -70,7 +77,7 @@ export default function CoinChart({ coin }: { coin: string }) {
         // Levels are computed once per load; they describe structure, not the ticking last price.
         const price = data[data.length - 1].close;
         const piv = pivots(prev[0]);
-        const zones = swingZones(data, price);
+        zones = swingZones(data, price);
         for (const [name, p] of Object.entries(piv))
           candles.createPriceLine({ price: p, title: name, color: "#737373", lineStyle: LineStyle.Dotted, lineWidth: 1 });
         for (const z of zones)
@@ -80,19 +87,21 @@ export default function CoinChart({ coin }: { coin: string }) {
           });
         const closes = data.map((c) => c.close);
         const last = (v: number[]) => v[v.length - 1];
-        setA({ price, pivots: piv, zones, rsi: last(rsi(closes)), ema20: last(ema(closes, 20)), ema50: last(ema(closes, 50)), ema200: last(ema(closes, 200)) });
+        setA({ price, pivots: piv, zones, breaks: findBreaks(), rsi: last(rsi(closes)), ema20: last(ema(closes, 20)), ema50: last(ema(closes, 50)), ema200: last(ema(closes, 200)) });
         setError(false);
 
         // Live: update the forming candle; push a new one when Binance opens the next interval.
         ws = new WebSocket(`${WS}?streams=${pair.toLowerCase()}@kline_${tf}`);
         ws.onmessage = (e) => {
-          const k = JSON.parse(e.data).data.k as { t: number; o: string; h: string; l: string; c: string };
-          const c: Candle = { time: k.t / 1000, open: +k.o, high: +k.h, low: +k.l, close: +k.c };
-          if (data[data.length - 1]?.time === c.time) data[data.length - 1] = c;
-          else data.push(c);
+          const k = JSON.parse(e.data).data.k as { t: number; o: string; h: string; l: string; c: string; v: string };
+          const c: Candle = { time: k.t / 1000, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v };
+          const newCandle = data[data.length - 1]?.time !== c.time;
+          if (newCandle) data.push(c);
+          else data[data.length - 1] = c;
           candles.update({ ...c, time: c.time as UTCTimestamp });
           redrawIndicators();
-          setA((prevA) => (prevA ? { ...prevA, price: c.close } : prevA));
+          // A new candle means the previous one just closed: re-check breaks.
+          setA((prevA) => (prevA ? { ...prevA, price: c.close, ...(newCandle && { breaks: findBreaks() }) } : prevA));
         };
       })
       .catch(() => !closed && setError(true));
@@ -142,6 +151,7 @@ export default function CoinChart({ coin }: { coin: string }) {
       </section>
 
       <aside className="flex flex-col gap-4">
+        <Signals coin={coin} tf={tf} trend={a ? trendOf(a) : null} breaks={a?.breaks ?? null} />
         <div className="rounded-xl border border-neutral-800 p-4">
           <h2 className="mb-3 font-semibold">Indicators ({tf.toUpperCase()})</h2>
           {a ? (
@@ -159,7 +169,7 @@ export default function CoinChart({ coin }: { coin: string }) {
               ))}
               <dt className="text-neutral-400">Trend</dt>
               <dd className="text-right">
-                {Number.isNaN(a.ema200) ? "—" : a.price > a.ema50 && a.ema50 > a.ema200 ? "Uptrend" : a.price < a.ema50 && a.ema50 < a.ema200 ? "Downtrend" : "Mixed"}
+                {trendOf(a) ?? "—"}
               </dd>
             </dl>
           ) : (
