@@ -15,8 +15,20 @@ Open http://localhost:3000.
 
 1. Push this repo to GitHub.
 2. In Vercel: **Add New → Project → Import** the repo. Defaults are fine (framework: Next.js).
-3. From milestone 3 on, add the variables in `.env.example` under **Settings → Environment Variables**.
+3. Add `GROQ_API_KEY` (see `.env.example`) under **Settings → Environment Variables**, then redeploy.
 
-Milestone 1 needs no keys: prices come straight from Binance's public market-data stream in the browser.
+Prices, charts and news need no keys. Only the AI impact analysis needs `GROQ_API_KEY`.
+
+## How news works
+
+- `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine (cached 2 min).
+- The 20 newest headlines are sent to Groq one by one; each result is cached for days (`use cache: remote`), so a headline is analyzed once.
+- Model output is validated (`lib/impact.ts`) before it reaches the page.
+
+## Tests
+
+```
+npm test
+```
 
 Not financial advice.

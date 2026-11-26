@@ -1,3 +1,4 @@
+import NewsFeed from "./components/NewsFeed";
 import PriceTable from "./components/PriceTable";
 
 export default function Home() {
@@ -8,6 +9,7 @@ export default function Home() {
         <p className="text-sm text-neutral-400">Live crypto prices, key levels, and news impact.</p>
       </header>
       <PriceTable />
+      <NewsFeed />
     </main>
   );
 }
