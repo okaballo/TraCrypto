@@ -1,3 +1,4 @@
+import FearGreed from "./components/FearGreed";
 import NewsFeed from "./components/NewsFeed";
 import PriceTable from "./components/PriceTable";
 
@@ -8,6 +9,7 @@ export default function Home() {
         <h1 className="text-2xl font-bold tracking-tight">TraCrypto</h1>
         <p className="text-sm text-neutral-400">Live crypto prices, key levels, and news impact.</p>
       </header>
+      <FearGreed />
       <PriceTable />
       <NewsFeed />
     </main>

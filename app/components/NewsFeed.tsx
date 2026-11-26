@@ -60,7 +60,7 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
       {!data && !error && <p className="text-sm text-neutral-500">Loading news…</p>}
       {data && items.length === 0 && <p className="text-sm text-neutral-500">No recent news{coin ? ` mentioning ${coin}` : ""}.</p>}
 
-      <ul className="flex flex-col divide-y divide-neutral-800 rounded-xl border border-neutral-800">
+      <ul className="flex flex-col divide-y divide-neutral-800 rounded-xl border border-neutral-800 empty:hidden">
         {items.map((item) => {
           const effects = (item.analysis?.effects ?? []).filter((e) => !coin || e.coin === coin);
           return (

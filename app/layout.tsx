@@ -26,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col font-sans">
         {children}
         <footer className="px-4 py-6 text-center text-xs text-neutral-500">
-          Not financial advice. Data from Binance; AI explanations are automated and may be wrong.
+          Not financial advice. Prices from Binance, news from public RSS feeds, analyst targets from published reports. AI explanations are automated and may be wrong.
         </footer>
       </body>
     </html>

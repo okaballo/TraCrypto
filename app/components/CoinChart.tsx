@@ -5,6 +5,7 @@ import { CandlestickSeries, ColorType, createChart, LineSeries, LineStyle, type 
 import { API, WS } from "@/lib/binance";
 import { ema, pivots, rsi, swingZones, type Candle, type Zone } from "@/lib/levels";
 import { usd } from "@/lib/format";
+import AnalystOutlook from "./AnalystOutlook";
 
 const TIMEFRAMES = { "1h": "1d", "4h": "1d", "1d": "1w", "1w": "1M" } as const; // chart interval -> pivot period
 type Tf = keyof typeof TIMEFRAMES;
@@ -34,6 +35,7 @@ export default function CoinChart({ coin }: { coin: string }) {
       grid: { vertLines: { color: "#1f1f1f" }, horzLines: { color: "#1f1f1f" } },
       timeScale: { timeVisible: tf !== "1d" && tf !== "1w", borderColor: "#262626" },
       rightPriceScale: { borderColor: "#262626" },
+      handleScroll: { vertTouchDrag: false }, // let vertical swipes scroll the page on phones
     });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: "#10b981", downColor: "#ef4444", borderVisible: false, wickUpColor: "#10b981", wickDownColor: "#ef4444",
@@ -131,7 +133,7 @@ export default function CoinChart({ coin }: { coin: string }) {
             ))}
           </div>
         </div>
-        <div ref={box} className="h-[520px] w-full rounded-xl border border-neutral-800" />
+        <div ref={box} className="h-[400px] w-full rounded-xl sm:h-[520px] border border-neutral-800" />
         <p className="mt-2 text-xs text-neutral-500">
           <span className="text-yellow-400">EMA 20</span> · <span className="text-sky-400">EMA 50</span> ·{" "}
           <span className="text-purple-400">EMA 200</span> · <span className="text-pink-400">RSI 14</span> (lower pane) · dotted = pivots ({TIMEFRAMES[tf]}), solid = swing zones
@@ -181,6 +183,8 @@ export default function CoinChart({ coin }: { coin: string }) {
             })}
           </ul>
         </div>
+
+        <AnalystOutlook coin={coin} price={a?.price} />
       </aside>
     </div>
   );

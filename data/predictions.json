@@ -1,0 +1,77 @@
+{
+  "reviewed": "2026-11-26",
+  "predictions": [
+    {
+      "coin": "BTC", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 100000, "by": "2026-12-31", "issued": "2026-02-12",
+      "note": "Cut from $150,000; reaffirmed Sept 30, 2026",
+      "source": "https://finance.yahoo.com/markets/crypto/articles/standard-chartered-still-sees-bitcoin-142700062.html", "sourceName": "Yahoo Finance"
+    },
+    {
+      "coin": "BTC", "firm": "Bernstein", "analyst": null,
+      "target": 125000, "by": "2026-12-31", "issued": "2026-10-05",
+      "note": "Issue date is the date it was reported",
+      "source": "https://247wallst.com/investing/cryptocurrency/2026/11/16/bitcoin-price-prediction-2027-every-major-forecast-compared/", "sourceName": "24/7 Wall St."
+    },
+    {
+      "coin": "BTC", "firm": "Bernstein", "analyst": "Gautam Chhugani",
+      "target": 150000, "by": "2027-06-30", "issued": "2026-08-31",
+      "note": "Mid-2027 target, issued late Aug 2026",
+      "source": "https://247wallst.com/investing/cryptocurrency/2026/11/16/bitcoin-price-prediction-2027-every-major-forecast-compared/", "sourceName": "24/7 Wall St."
+    },
+    {
+      "coin": "BTC", "firm": "Siebert Financial", "analyst": "Brian Vieten",
+      "target": 175000, "by": "2027-12-31", "issued": "2026-10-06",
+      "note": "Issue date is the date it was reported",
+      "source": "https://247wallst.com/investing/cryptocurrency/2026/11/16/bitcoin-price-prediction-2027-every-major-forecast-compared/", "sourceName": "24/7 Wall St."
+    },
+    {
+      "coin": "BTC", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 200000, "by": "2027-12-31", "issued": "2026-02-12",
+      "note": "Cut from $225,000",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "BTC", "firm": "Galaxy Digital", "analyst": "Alex Thorn",
+      "target": 250000, "by": "2027-12-31", "issued": "2026-10-30",
+      "note": "Reaffirmed Oct 30, 2026",
+      "source": "https://247wallst.com/investing/cryptocurrency/2026/11/16/bitcoin-price-prediction-2027-every-major-forecast-compared/", "sourceName": "24/7 Wall St."
+    },
+    {
+      "coin": "ETH", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 4000, "by": "2026-12-31", "issued": "2026-02-12",
+      "note": "Cut from $7,500",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "ETH", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 10000, "by": "2027-12-31", "issued": "2026-02-12",
+      "note": "Cut from $15,000",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "XRP", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 2.8, "by": "2026-12-31", "issued": "2026-02-12",
+      "note": "Cut from $8.00",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "XRP", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 7, "by": "2027-12-31", "issued": "2026-02-12",
+      "note": "Cut from $10.40",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "SOL", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 135, "by": "2026-12-31", "issued": "2026-02-12",
+      "note": "Cut from $250",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    },
+    {
+      "coin": "SOL", "firm": "Standard Chartered", "analyst": "Geoffrey Kendrick",
+      "target": 265, "by": "2027-12-31", "issued": "2026-02-12",
+      "note": "Cut from $400",
+      "source": "https://news.bitcoin.com/standard-chartered-cuts-btc-eth-xrp-sol-forecasts/", "sourceName": "Bitcoin.com News"
+    }
+  ]
+}

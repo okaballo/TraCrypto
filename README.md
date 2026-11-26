@@ -25,6 +25,10 @@ Prices, charts and news need no keys. Only the AI impact analysis needs `GROQ_AP
 - The 20 newest headlines are sent to Groq one by one; each result is cached for days (`use cache: remote`), so a headline is analyzed once.
 - Model output is validated (`lib/impact.ts`) before it reaches the page.
 
+## Analyst targets
+
+`data/predictions.json` is curated by hand. Each entry needs a source link and the date the target was issued. Targets past their `by` date disappear automatically. Bump `reviewed` when you re-check the list.
+
 ## Tests
 
 ```
