@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, createChart, LineSeries, LineStyle, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { API, WS } from "@/lib/binance";
 import { detectBreak, ema, pivots, rsi, swingZones, type Break, type Candle, type Zone } from "@/lib/levels";
-import { usd } from "@/lib/format";
+import { priceDecimals, usd } from "@/lib/format";
 import AnalystOutlook from "./AnalystOutlook";
 import PanelTitle from "./PanelTitle";
 import Signals from "./Signals";
@@ -92,6 +92,9 @@ export default function CoinChart({ coin }: { coin: string }) {
       .then(([klines, prev]) => {
         if (closed) return;
         data = klines;
+        // Axis, level labels and crosshair all use the candle series' format (library default is 2 decimals).
+        const decimals = priceDecimals(data[data.length - 1].close);
+        candles.applyOptions({ priceFormat: { type: "price", precision: decimals, minMove: 10 ** -decimals } });
         candles.setData(data.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
         redrawIndicators();
 
