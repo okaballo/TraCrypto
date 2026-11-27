@@ -33,12 +33,16 @@ export function safeLink(raw: string): string | null {
 export function parseRss(xml: string, source: string): Article[] {
   const out: Article[] = [];
   for (const [, item] of xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/gi)) {
-    const title = cleanText(tag(item, "title"));
+    // Aggregators (Google News) name the real publisher in <source> and repeat it as a " - Publisher" title suffix.
+    const publisher = cleanText(tag(item, "source"));
+    let title = cleanText(tag(item, "title"));
+    if (publisher && title.endsWith(` - ${publisher}`)) title = title.slice(0, -(publisher.length + 3));
     const link = safeLink(tag(item, "link"));
     const published = Date.parse(cleanText(tag(item, "pubDate")));
     if (!title || !link || Number.isNaN(published)) continue;
-    const summary = cleanText(tag(item, "description"));
-    out.push({ title, link, published, source, summary: summary.length > 300 ? summary.slice(0, 297) + "…" : summary });
+    let summary = cleanText(tag(item, "description"));
+    if (summary.includes(title)) summary = ""; // aggregator descriptions just repeat the headline
+    out.push({ title, link, published, source: publisher || source, summary: summary.length > 300 ? summary.slice(0, 297) + "…" : summary });
   }
   return out;
 }

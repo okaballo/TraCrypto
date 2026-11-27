@@ -72,6 +72,7 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
           return (
             <li key={item.link} className="flex flex-col gap-2 p-4">
               <p className="text-xs text-neutral-500">
+                {item.topic === "gold" && <span className="text-amber-300">Gold · </span>}
                 {item.source} · <time dateTime={new Date(item.published).toISOString()}>{ago(item.published)}</time>
                 {item.analysis && effects.length > 0 && <> · horizon: {item.analysis.horizon}</>}
               </p>

@@ -21,7 +21,7 @@ Prices, charts and news need no keys. Only the AI impact analysis needs `GROQ_AP
 
 ## How news works
 
-- `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine (cached 2 min).
+- `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine, plus gold news via Google News for PAXG (cached 2 min).
 - The 20 newest headlines are sent to Groq, 3 at a time (stops on rate limit / errors and shows the error on the page); each result is cached for days (`use cache: remote`), so a headline is analyzed once.
 - Model output is validated (`lib/impact.ts`) before it reaches the page.
 
