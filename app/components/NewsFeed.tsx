@@ -5,6 +5,7 @@ import { COIN_NAMES } from "@/lib/coins";
 import type { Effect } from "@/lib/impact";
 import type { NewsItem } from "@/lib/news";
 import { useNews } from "@/lib/useNews";
+import PanelTitle from "./PanelTitle";
 
 const SENTIMENT_STYLE: Record<Effect["sentiment"], string> = {
   bullish: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -30,10 +31,23 @@ export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: 
 
   return (
     <section aria-labelledby="news-heading" className="w-full">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="news-heading" className="text-lg font-semibold">{coin ? `${coin} news & impact` : "News & market impact"}</h2>
-        {data && <span className="text-xs text-neutral-500">Updated {ago(data.updatedAt)} · refreshes every minute</span>}
-      </div>
+      <PanelTitle
+        title={coin ? `${coin} news & impact` : "News & market impact"}
+        id="news-heading"
+        className="text-lg font-semibold"
+        right={data && <span className="text-xs text-neutral-500">Updated {ago(data.updatedAt)} · refreshes every minute</span>}
+      >
+        <p>
+          Latest headlines from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine. An AI reads each one and tags the coins it could move:
+          <span className="text-emerald-300"> ▲ bullish</span>, <span className="text-red-300">▼ bearish</span> or ■ neutral, then the impact
+          (low / medium / high) and a short reason.
+        </p>
+        <p>
+          <em>Horizon</em> is how long the effect may last (hours, days or weeks). Headlines often conflict; the Signals card on each coin page nets
+          them into one score.
+        </p>
+        <p className="text-neutral-500">The AI can misjudge a headline and much news is already priced in. Read the article before acting.</p>
+      </PanelTitle>
 
       {data && !data.aiEnabled && (
         <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">

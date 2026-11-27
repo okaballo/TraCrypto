@@ -4,6 +4,7 @@ import type { Break } from "@/lib/levels";
 import { usd } from "@/lib/format";
 import { newsSentiment } from "@/lib/sentiment";
 import { useNews } from "@/lib/useNews";
+import PanelTitle from "./PanelTitle";
 
 const LABEL_STYLE = { bullish: "text-emerald-400", bearish: "text-red-400", mixed: "text-neutral-300" };
 
@@ -43,7 +44,26 @@ export default function Signals({ coin, tf, trend, breaks }: { coin: string; tf:
 
   return (
     <div className="rounded-xl border border-neutral-800 p-4">
-      <h2 className="mb-3 font-semibold">Signals</h2>
+      <PanelTitle title="Signals">
+        <p>
+          <strong className="text-white">News sentiment</strong> adds up the AI&apos;s read of every headline about this coin from the last 72 hours
+          into one score from <strong>−100</strong> (all bearish) to <strong>+100</strong> (all bullish). 0 means good and bad news balance out.
+        </p>
+        <p>
+          High-impact news counts 3×, medium 2×, low 1×, and news loses half its weight every 12 hours, so fresh, big stories matter most.
+          +25 or more reads as bullish, −25 or less as bearish, anything between as mixed. The counts show how many headlines went each way.
+        </p>
+        <p>
+          The grey box compares the news with the chart&apos;s trend. <em>Agree</em> = the picture is stronger. <em>Conflict</em> = the news may
+          already be priced in, so wait for the chart to confirm.
+        </p>
+        <p>
+          <strong className="text-white">Level breaks</strong> show when a candle closed at least 0.5% past one of the solid zone lines.
+          <em> Retesting</em> = price came back to the broken level; if it holds, old resistance becomes support (or the reverse).
+          <em> Failed</em> = price closed back through it, a fake-out. <em>Volume confirmed</em> = heavy trading backed the move, so it&apos;s more trustworthy.
+        </p>
+        <p className="text-neutral-500">The mood (news) and what price actually does (breaks) are strongest when they agree. Not a prediction.</p>
+      </PanelTitle>
 
       <h3 className="text-xs font-medium uppercase tracking-wide text-neutral-500">News sentiment (72h)</h3>
       {!data ? (

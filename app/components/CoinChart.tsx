@@ -6,6 +6,7 @@ import { API, WS } from "@/lib/binance";
 import { detectBreak, ema, pivots, rsi, swingZones, type Break, type Candle, type Zone } from "@/lib/levels";
 import { usd } from "@/lib/format";
 import AnalystOutlook from "./AnalystOutlook";
+import PanelTitle from "./PanelTitle";
 import Signals from "./Signals";
 
 const TIMEFRAMES = { "1h": "1d", "4h": "1d", "1d": "1w", "1w": "1M" } as const; // chart interval -> pivot period
@@ -66,6 +67,18 @@ export default function CoinChart({ coin }: { coin: string }) {
       for (const [p, s] of emaSeries) s.setData(at(ema(closes, p)));
       rsiSeries.setData(at(rsi(closes)));
     };
+    // Live ticks only move the last point: update() it instead of setData() on every series,
+    // which re-laid out the whole chart every ~2s and made touch drags stutter on iPhone.
+    const updateLastIndicators = () => {
+      const closes = data.map((c) => c.close);
+      const time = data[data.length - 1].time as UTCTimestamp;
+      const push = (s: ISeriesApi<"Line">, vals: number[]) => {
+        const value = vals[vals.length - 1];
+        if (!Number.isNaN(value)) s.update({ time, value });
+      };
+      for (const [p, s] of emaSeries) push(s, ema(closes, p));
+      push(rsiSeries, rsi(closes));
+    };
 
     Promise.all([getKlines(pair, tf, 500), getKlines(pair, TIMEFRAMES[tf], 2)])
       .then(([klines, prev]) => {
@@ -99,7 +112,7 @@ export default function CoinChart({ coin }: { coin: string }) {
           if (newCandle) data.push(c);
           else data[data.length - 1] = c;
           candles.update({ ...c, time: c.time as UTCTimestamp });
-          redrawIndicators();
+          updateLastIndicators();
           // A new candle means the previous one just closed: re-check breaks.
           setA((prevA) => (prevA ? { ...prevA, price: c.close, ...(newCandle && { breaks: findBreaks() }) } : prevA));
         };
@@ -153,7 +166,20 @@ export default function CoinChart({ coin }: { coin: string }) {
       <aside className="flex flex-col gap-4">
         <Signals coin={coin} tf={tf} trend={a ? trendOf(a) : null} breaks={a?.breaks ?? null} />
         <div className="rounded-xl border border-neutral-800 p-4">
-          <h2 className="mb-3 font-semibold">Indicators ({tf.toUpperCase()})</h2>
+          <PanelTitle title={`Indicators (${tf.toUpperCase()})`}>
+            <p>
+              <strong className="text-white">RSI 14</strong> measures momentum from 0 to 100. Above 70 = overbought (the move may be stretched),
+              below 30 = oversold (selling may be exhausted). It can stay extreme for a while in strong trends.
+            </p>
+            <p>
+              <strong className="text-white">EMA 20 / 50 / 200</strong> are average prices over the last 20, 50 and 200 candles, with recent candles
+              weighted more. Green = price is above it, red = below. EMA 200 is the long-term trend.
+            </p>
+            <p>
+              <strong className="text-white">Trend</strong>: Uptrend when price is above EMA 50 and EMA 50 is above EMA 200; Downtrend when the
+              reverse; otherwise Mixed.
+            </p>
+          </PanelTitle>
           {a ? (
             <dl className="grid grid-cols-2 gap-y-2 text-sm tabular-nums">
               <dt className="text-neutral-400">RSI 14</dt>
@@ -178,7 +204,21 @@ export default function CoinChart({ coin }: { coin: string }) {
         </div>
 
         <div className="rounded-xl border border-neutral-800 p-4">
-          <h2 className="mb-3 font-semibold">Key levels</h2>
+          <PanelTitle title="Key levels">
+            <p>
+              <strong className="text-white">Pivots</strong> (dotted lines, P / R1–R3 / S1–S3) come from a formula on the previous period&apos;s high,
+              low and close: yesterday for 1H/4H, last week for 1D, last month for 1W. Many traders use the same formula, so price often reacts there.
+            </p>
+            <p>
+              Price above P = buyers in control for the period, below = sellers. A normal move stays between S1 and R1; reaching R2/S2 is a strong
+              move, R3/S3 is rare.
+            </p>
+            <p>
+              <strong className="text-white">Zones</strong> (solid lines) are prices where the chart actually turned before. More touches = a stronger
+              level. Where a pivot and a zone sit close together, the level is stronger still.
+            </p>
+            <p>The % is the distance from the current price: watch the levels closest to 0%.</p>
+          </PanelTitle>
           <ul className="flex flex-col gap-1.5 text-sm tabular-nums">
             {levels.map((l) => {
               const dist = a ? ((l.price - a.price) / a.price) * 100 : 0;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PanelTitle from "./PanelTitle";
 
 type Point = { value: number; label: string };
 
@@ -26,12 +27,24 @@ export default function FearGreed() {
 
   return (
     <section aria-labelledby="fng-heading" className="rounded-xl border border-neutral-800 p-4">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="fng-heading" className="font-semibold">Fear &amp; Greed Index</h2>
-        <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noopener noreferrer" className="text-xs text-neutral-500 hover:text-white">
-          alternative.me
-        </a>
-      </div>
+      <PanelTitle
+        title="Fear & Greed Index"
+        id="fng-heading"
+        right={
+          <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noopener noreferrer" className="text-xs text-neutral-500 hover:text-white">
+            alternative.me
+          </a>
+        }
+      >
+        <p>
+          A daily 0–100 score of the whole crypto market&apos;s mood, built by alternative.me from volatility, momentum and volume, social media,
+          Bitcoin dominance and search trends.
+        </p>
+        <p>
+          Under 25 = extreme fear: people are panic-selling, which has often been near lows. Over 75 = extreme greed: often near local tops.
+          Traders read it as a contrarian hint, not a timing signal: it can stay extreme for weeks.
+        </p>
+      </PanelTitle>
       {!now ? (
         <p className="text-sm text-neutral-500">Loading…</p>
       ) : (
