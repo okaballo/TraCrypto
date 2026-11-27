@@ -53,6 +53,14 @@ export default function CoinChart({ coin }: { coin: string }) {
     rsiSeries.createPriceLine({ price: 30, color: "#525252", lineStyle: LineStyle.Dashed, axisLabelVisible: false });
     chart.panes()[1]?.setHeight(100);
 
+    // The library only lets the price axis take vertical drags when vertTouchDrag is on, but on the
+    // candles that would block page scrolling on phones. Decide per touch: axis = stretch, candles = scroll.
+    const onTouchStart = (e: TouchEvent) => {
+      const x = e.touches[0].clientX - el.getBoundingClientRect().left;
+      chart.applyOptions({ handleScroll: { vertTouchDrag: x >= el.clientWidth - chart.priceScale("right").width() } });
+    };
+    el.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+
     let data: Candle[] = [];
     let zones: Zone[] = [];
     let closed = false;
@@ -122,6 +130,7 @@ export default function CoinChart({ coin }: { coin: string }) {
     return () => {
       closed = true;
       ws?.close();
+      el.removeEventListener("touchstart", onTouchStart, { capture: true });
       chart.remove();
     };
   }, [coin, tf]);
