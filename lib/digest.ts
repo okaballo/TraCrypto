@@ -1,8 +1,9 @@
-// Arabic gold-news digest: validation of the model's JSON, and measured moves after each headline.
+// Arabic news digest (per coin, gold, or the whole market): validation of the model's JSON, and measured moves after each headline.
 // No imports so `npm test` can run it directly.
 
 export type Direction = "up" | "down" | "neutral";
-export type DigestItem = { i: number; headline: string; explanation: string; gold: Direction; usd: Direction; why: string };
+// effect = expected effect on the digest's subject (a coin, gold, or the crypto market); usd only for gold.
+export type DigestItem = { i: number; headline: string; explanation: string; effect: Direction; usd?: Direction; why: string };
 export type Digest = { summary: string; items: DigestItem[] };
 
 const DIRECTIONS = ["up", "down", "neutral"];
@@ -31,9 +32,11 @@ export function parseDigest(raw: string, count: number): Digest | null {
     const explanation = text(r.explanation, 500);
     const why = text(r.why, 500);
     if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= count || seen.has(i)) continue;
-    if (!headline || !explanation || !why || !DIRECTIONS.includes(r.gold as string) || !DIRECTIONS.includes(r.usd as string)) continue;
+    if (!headline || !explanation || !why || !DIRECTIONS.includes(r.effect as string)) continue;
     seen.add(i);
-    out.push({ i, headline, explanation, why, gold: r.gold as Direction, usd: r.usd as Direction });
+    const item: DigestItem = { i, headline, explanation, why, effect: r.effect as Direction };
+    if (DIRECTIONS.includes(r.usd as string)) item.usd = r.usd as Direction; // optional; ignored when invalid
+    out.push(item);
   }
   return { summary: s, items: out };
 }

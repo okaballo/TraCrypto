@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { API } from "@/lib/binance";
-import { changeSince, goldDollarRelation, type Direction, type Relation } from "@/lib/digest";
-import type { GoldDigestResponse } from "@/lib/news";
+import { changeSince, goldDollarRelation, type Relation } from "@/lib/digest";
+import NewsDigest from "./NewsDigest";
 import PanelTitle from "./PanelTitle";
 
 type Point = { time: number; value: number };
-type Data = { gold: Point[]; dxy: Point[]; dxyError: boolean; digest: GoldDigestResponse | null };
+type Data = { gold: Point[]; dxy: Point[]; dxyError: boolean };
 
 const REFRESH_MS = 5 * 60_000;
 const DAY = 86_400;
@@ -18,35 +18,21 @@ const TONE: Record<Relation["tone"], string> = {
   unusual: "border-amber-500/30 bg-amber-500/10 text-amber-100",
   neutral: "border-neutral-700 bg-neutral-900 text-neutral-200",
 };
-const AR_DIR: Record<Direction, string> = { up: "▲ صعود", down: "▼ هبوط", neutral: "■ محايد" };
-const CHIP: Record<Direction, string> = {
-  up: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-  down: "border-red-500/40 bg-red-500/10 text-red-300",
-  neutral: "border-neutral-600 bg-neutral-800 text-neutral-300",
-};
-
-const arAgo = (ms: number) => {
-  const h = Math.round((Date.now() - ms) / 3_600_000);
-  const rtf = new Intl.RelativeTimeFormat("ar", { numeric: "auto" });
-  return h < 24 ? rtf.format(-h, "hour") : rtf.format(-Math.round(h / 24), "day");
-};
 const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
 
 async function load(): Promise<Data> {
-  const [gold, dxy, digest] = await Promise.allSettled([
+  const [gold, dxy] = await Promise.allSettled([
     fetch(`${API}/klines?symbol=PAXGUSDT&interval=1h&limit=168`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((rows: [number, string, string, string, string][]) => rows.map((k) => ({ time: k[0] / 1000, value: +k[4] }))),
     fetch("/api/dxy")
       .then((r) => r.json())
       .then((j: { points: Point[] }) => j.points),
-    fetch("/api/gold-digest").then((r) => (r.ok ? r.json() : Promise.reject(r.status))) as Promise<GoldDigestResponse>,
   ]);
   return {
     gold: gold.status === "fulfilled" ? gold.value : [],
     dxy: dxy.status === "fulfilled" ? dxy.value : [],
     dxyError: dxy.status === "rejected" || (dxy.status === "fulfilled" && dxy.value.length === 0),
-    digest: digest.status === "fulfilled" ? digest.value : null,
   };
 }
 
@@ -63,7 +49,7 @@ function Tile({ label, value, change }: { label: string; value: string; change: 
   );
 }
 
-/** PAXG page: a plain gold-vs-dollar scoreboard, and an Arabic news digest. */
+/** PAXG page: a plain gold-vs-dollar scoreboard, and the Arabic gold news digest (which also measures the dollar). */
 export default function GoldInsights() {
   const [data, setData] = useState<Data | null>(null);
   const [period, setPeriod] = useState<Period>("24h");
@@ -79,11 +65,6 @@ export default function GoldInsights() {
     };
   }, []);
 
-
-  const digest = data?.digest;
-  // Headlines with no effect on gold or the dollar (price lists, listings) are noise in the list; just count them.
-  const relevant = digest?.items.filter((it) => it.gold !== "neutral" || it.usd !== "neutral") ?? [];
-  const hidden = (digest?.items.length ?? 0) - relevant.length;
   const goldNow = data?.gold.at(-1)?.value;
   const dxyLast = data?.dxy.at(-1);
   // Gold trades 24/7; the dollar index stops on weekends, so measure it back from its own last update.
@@ -142,67 +123,7 @@ export default function GoldInsights() {
         </p>
       </section>
 
-      <section dir="rtl" lang="ar" className="rounded-xl border border-neutral-800 p-4" aria-label="ملخص أخبار الذهب">
-        <PanelTitle title="ملخص أخبار الذهب" label="ما هو ملخص أخبار الذهب؟" className="text-lg font-semibold">
-          <p>
-            يقرأ الذكاء الاصطناعي أحدث أخبار الذهب ويلخّصها: ماذا حدث، وكيف قد يؤثر الخبر على سعر الذهب وعلى قوة الدولار الأمريكي، ولماذا.
-          </p>
-          <p>
-            «منذ الخبر» هو التغيّر الفعلي في سعر الذهب ومؤشر الدولار منذ نشر الخبر، لتقارن التوقع بما حدث فعلاً.
-          </p>
-          <p className="text-neutral-500">الملخص آلي وقد يخطئ، وكثير من الأخبار يكون السوق قد سعّرها مسبقاً. ليست نصيحة مالية.</p>
-        </PanelTitle>
-
-        {!digest ? (
-          <p className="text-sm text-neutral-500">جارٍ تحضير الملخص…</p>
-        ) : !digest.aiEnabled ? (
-          <p className="text-sm text-amber-200">الملخص يحتاج إلى مفتاح GROQ_API_KEY.</p>
-        ) : digest.pending ? (
-          <p className="text-sm text-neutral-500">جارٍ تحضير الملخص… (حدّ الاستخدام المجاني للذكاء الاصطناعي، سيظهر خلال دقائق)</p>
-        ) : digest.error ? (
-          <p className="text-sm text-neutral-400">
-            تعذّر إنشاء الملخص الآن، سيُعاد المحاولة تلقائياً. <bdi dir="ltr" className="text-xs text-neutral-500">{digest.error}</bdi>
-          </p>
-        ) : !digest.summary ? (
-          <p className="text-sm text-neutral-500">لا توجد أخبار ذهب حديثة.</p>
-        ) : (
-          <>
-            <p className="mb-4 rounded-lg bg-neutral-900 px-3 py-2 leading-relaxed text-neutral-200">{digest.summary}</p>
-            <ul className="flex flex-col divide-y divide-neutral-800">
-              {relevant.map((it) => {
-                const since = it.published / 1000;
-                const g = data ? changeSince(data.gold, since) : null;
-                const d = data ? changeSince(data.dxy, since) : null;
-                return (
-                  <li key={it.link} className="flex flex-col gap-2 py-3">
-                    <a href={it.link} target="_blank" rel="noopener noreferrer" className="font-medium leading-relaxed hover:text-amber-300 hover:underline">
-                      {it.headline}
-                    </a>
-                    <p dir="ltr" className="text-left text-[11px] text-neutral-500">
-                      {it.title} · {it.source}
-                    </p>
-                    <p className="text-sm leading-relaxed text-neutral-300">{it.explanation}</p>
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      <span className={`rounded-md border px-2 py-0.5 font-semibold ${CHIP[it.gold]}`}>الذهب: {AR_DIR[it.gold]}</span>
-                      <span className={`rounded-md border px-2 py-0.5 font-semibold ${CHIP[it.usd]}`}>الدولار: {AR_DIR[it.usd]}</span>
-                    </div>
-                    <p className="text-sm leading-relaxed text-neutral-300">
-                      <strong className="text-white">لماذا؟ </strong>
-                      {it.why}
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      {arAgo(it.published)} · منذ الخبر: الذهب{" "}
-                      <bdi dir="ltr" className={g === null ? "" : g >= 0 ? "text-emerald-400" : "text-red-400"}>{g === null ? "—" : pct(g)}</bdi> · الدولار{" "}
-                      <bdi dir="ltr" className={d === null ? "" : d >= 0 ? "text-emerald-400" : "text-red-400"}>{d === null ? "السوق مغلق" : pct(d)}</bdi>
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-            {hidden > 0 && <p className="mt-2 text-xs text-neutral-500">أُخفي {hidden} من الأخبار بلا تأثير واضح على الذهب أو الدولار.</p>}
-          </>
-        )}
-      </section>
+      <NewsDigest target="PAXG" dxy={data?.dxy} />
     </div>
   );
 }

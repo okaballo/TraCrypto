@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { COIN_NAMES } from "@/lib/coins";
+import { aboutCoin } from "@/lib/coins";
 import type { Effect } from "@/lib/impact";
-import type { NewsItem } from "@/lib/news";
 import { useNews } from "@/lib/useNews";
 import PanelTitle from "./PanelTitle";
 
@@ -19,14 +18,11 @@ function ago(ms: number) {
   return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 }
 
-const mentions = (item: NewsItem, coin: string) =>
-  new RegExp(`\\b(${[coin, ...(COIN_NAMES[coin] ?? [])].join("|")})\\b`, "i").test(`${item.title} ${item.summary}`);
-
 export default function NewsFeed({ coin, limit = 15 }: { coin?: string; limit?: number }) {
   const { data, error } = useNews();
 
   const items = (data?.items ?? [])
-    .filter((i) => !coin || i.analysis?.effects.some((e) => e.coin === coin) || mentions(i, coin))
+    .filter((i) => !coin || aboutCoin(i, coin))
     .slice(0, limit);
 
   return (

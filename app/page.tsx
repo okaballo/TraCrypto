@@ -1,4 +1,5 @@
 import FearGreed from "./components/FearGreed";
+import NewsDigest from "./components/NewsDigest";
 import NewsFeed from "./components/NewsFeed";
 import PriceTable from "./components/PriceTable";
 
@@ -11,6 +12,7 @@ export default function Home() {
       </header>
       <FearGreed />
       <PriceTable />
+      <NewsDigest target="MARKET" />
       <NewsFeed />
     </main>
   );

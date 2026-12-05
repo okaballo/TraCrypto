@@ -21,7 +21,7 @@ Prices, charts and news need no keys. Only the AI impact analysis needs `GROQ_AP
 
 ## How news works
 
-- `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine, plus gold news from financial outlets (Kitco, Reuters, FXStreet...) via Google News for PAXG (cached 2 min). The PAXG page adds an Arabic AI digest of the gold news and a simple gold vs US Dollar Index (DXY, from Yahoo Finance) scoreboard: % change over 24h or 7 days with a plain-language verdict.
+- `/api/news` pulls RSS from CoinDesk, Cointelegraph, Decrypt, The Block and Bitcoin Magazine, plus gold news from financial outlets (Kitco, Reuters, FXStreet...) via Google News for PAXG (cached 2 min). Every coin page and the home page have an Arabic AI digest of their news (`/api/digest?target=BTC|PAXG|MARKET`, regenerated at most every 30 minutes to stay inside Groq's free quota). The PAXG page also has a simple gold vs US Dollar Index (DXY, from Yahoo Finance) scoreboard: % change over 24h or 7 days with a plain-language verdict.
 - The 20 newest headlines are sent to Groq, 3 at a time (stops on rate limit / errors and shows the error on the page); each result is cached for days (`use cache: remote`), so a headline is analyzed once.
 - Model output is validated (`lib/impact.ts`) before it reaches the page.
 

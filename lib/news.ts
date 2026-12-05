@@ -1,5 +1,5 @@
 import { cacheLife } from "next/cache";
-import { COINS } from "./coins";
+import { aboutCoin, COINS } from "./coins";
 import { parseDigest, type DigestItem } from "./digest";
 import { parseImpact, type Impact } from "./impact";
 import { parseRss, type Article } from "./rss";
@@ -76,53 +76,78 @@ async function analyze(title: string, summary: string): Promise<Analyzed> {
   return { impact: parseImpact(r.content, COINS) };
 }
 
-const DIGEST_SYSTEM = `You are a gold market analyst writing for an Arabic-speaking trader. You get recent gold headlines, each with an index [i] and, when available, an existing assessment of its effect on gold.
-Write in clear, simple Modern Standard Arabic. Be brief.
-Reply ONLY with JSON: {"summary":"2-3 sentences: the overall picture for gold right now and the main drivers","items":[{"i":0,"headline":"the headline in Arabic","explanation":"1-2 sentences: what happened","gold":"up|down|neutral","usd":"up|down|neutral","why":"1-2 sentences: why this pushes gold (and the US dollar) that way"}]}
-Rules: gold = expected effect on the gold price; usd = expected effect on the US dollar's strength. When an assessment is given, keep the gold direction consistent with it. Include each headline once; merge exact duplicates. Don't invent facts beyond the text.`;
+const DIGEST_FORMAT = (subject: string, withUsd: boolean) =>
+  `Write in clear, simple Modern Standard Arabic. Be brief.
+Reply ONLY with JSON: {"summary":"2-3 sentences: the overall picture for ${subject} right now and the main drivers","items":[{"i":0,"headline":"the headline in Arabic","explanation":"1-2 sentences: what happened","effect":"up|down|neutral",${withUsd ? '"usd":"up|down|neutral",' : ""}"why":"1-2 sentences: why this pushes ${subject}${withUsd ? " (and the US dollar)" : ""} that way"}]}
+Rules: effect = expected effect on ${subject}.${withUsd ? " usd = expected effect on the US dollar's strength." : ""} When an assessment is given, keep the direction consistent with it. Include each headline once; merge exact duplicates. Don't invent facts beyond the text.`;
 
-type DigestResult = { summary: string; items: DigestItem[]; error?: undefined } | { summary?: undefined; items?: undefined; error: string; status: number };
+/** Digest subjects: every coin, plus MARKET for the home page. PAXG is treated as gold, with the dollar alongside. */
+export const DIGEST_TARGETS = [...COINS, "MARKET"];
+const DIGEST_MAX_ITEMS = 8;
 
-/** One Groq call per distinct set of gold headlines (the input is the cache key). */
-async function digest(input: string, count: number): Promise<DigestResult> {
-  "use cache: remote";
-  const r = await groqJson(DIGEST_SYSTEM, input, 3000); // Arabic output takes more tokens than English
-  if (r.error !== undefined) {
-    cacheLife("seconds");
-    return r;
-  }
-  const d = parseDigest(r.content, count);
-  if (!d) {
-    cacheLife("minutes");
-    return { error: "The AI returned an unusable summary; retrying shortly.", status: 502 };
-  }
-  cacheLife("days");
-  return d;
+function digestPlan(target: string, items: NewsItem[]) {
+  if (target === "PAXG")
+    return {
+      system: `You are a gold market analyst writing for an Arabic-speaking trader. You get recent gold headlines, each with an index [i] and, when available, an existing assessment of its effect on gold.\n${DIGEST_FORMAT("the gold price", true)}`,
+      news: items.filter((i) => i.topic === "gold"),
+      assess: (n: NewsItem) => n.analysis?.effects.filter((e) => e.coin === "PAXG") ?? [],
+    };
+  if (target === "MARKET")
+    return {
+      system: `You are a crypto market analyst writing for an Arabic-speaking trader. You get the latest market headlines (crypto and gold), each with an index [i] and, when available, existing per-coin assessments.\n${DIGEST_FORMAT("the overall crypto market (mainly Bitcoin and Ethereum)", false)}`,
+      news: items,
+      assess: (n: NewsItem) => n.analysis?.effects ?? [],
+    };
+  return {
+    system: `You are a crypto market analyst writing for an Arabic-speaking trader. You get recent headlines related to ${target}, each with an index [i] and, when available, an existing assessment of its effect on ${target}.\n${DIGEST_FORMAT(`the price of ${target}`, false)}`,
+    news: items.filter((i) => aboutCoin(i, target)),
+    assess: (n: NewsItem) => n.analysis?.effects.filter((e) => e.coin === target) ?? [],
+  };
 }
 
-export type GoldDigestItem = DigestItem & Pick<Article, "title" | "link" | "source" | "published">;
-// pending: Groq rate limit hit (normal right after a deploy); the summary appears on a later refresh.
-export type GoldDigestResponse = { aiEnabled: boolean; summary: string | null; items: GoldDigestItem[]; error: string | null; pending: boolean };
+export type DigestNewsItem = DigestItem & Pick<Article, "title" | "link" | "source" | "published">;
+// pending: Groq rate limit hit (normal right after a deploy, or when the free daily quota runs out); retried later.
+export type DigestResponse = { aiEnabled: boolean; summary: string | null; items: DigestNewsItem[]; error: string | null; pending: boolean };
 
-/** Arabic summary of the current gold headlines, each joined back to its source article (links never come from the model). */
-export async function getGoldDigest(): Promise<GoldDigestResponse> {
+/**
+ * Arabic digest for one subject, regenerated at most once per `bucket` (the caller passes a 30-minute time slot):
+ * 15 subjects share Groq's free daily token quota with the per-headline analysis. Each item is joined back to its
+ * source article on our side, so links never come from the model.
+ */
+export async function getDigest(target: string, bucket: number): Promise<DigestResponse> {
+  "use cache: remote";
+  void bucket; // part of the cache key only
   const { items, aiEnabled } = await getNews();
-  const gold = items.filter((i) => i.topic === "gold");
-  if (!aiEnabled || gold.length === 0) return { aiEnabled, summary: null, items: [], error: null, pending: false };
+  const plan = digestPlan(target, items);
+  const news = plan.news.slice(0, DIGEST_MAX_ITEMS);
+  const empty = { aiEnabled, summary: null, items: [], error: null, pending: false };
+  if (!aiEnabled || news.length === 0) {
+    cacheLife("minutes");
+    return empty;
+  }
 
-  const input = gold
-    .map((g, i) => {
-      const e = g.analysis?.effects.find((x) => x.coin === "PAXG");
-      return `[${i}] ${g.title}\nSummary: ${g.summary || "(none)"}\nAssessment: ${e ? `gold ${e.sentiment} (${e.impact} impact): ${e.reason}` : "(none)"}`;
+  const input = news
+    .map((n, i) => {
+      const a = plan.assess(n).map((e) => `${e.coin} ${e.sentiment} (${e.impact} impact): ${e.reason}`);
+      return `[${i}] ${n.title}\nSummary: ${n.summary || "(none)"}\nAssessment: ${a.length ? a.join(" | ") : "(none)"}`;
     })
     .join("\n\n");
-  const d = await digest(input, gold.length);
-  // A rate limit is temporary and its message includes the Groq org ID: report it as pending, not as an error.
-  if (d.error !== undefined) return { aiEnabled, summary: null, items: [], error: d.status === 429 ? null : d.error, pending: d.status === 429 };
+  const r = await groqJson(plan.system, input, 3000); // Arabic output takes more tokens than English
+  if (r.error !== undefined) {
+    cacheLife("seconds");
+    // A rate limit is temporary and its message includes the Groq org ID: report it as pending, not as an error.
+    return { ...empty, error: r.status === 429 ? null : r.error, pending: r.status === 429 };
+  }
+  const d = parseDigest(r.content, news.length);
+  if (!d) {
+    cacheLife("minutes");
+    return { ...empty, error: "The AI returned an unusable summary; retrying shortly." };
+  }
+  cacheLife("hours");
   return {
     aiEnabled,
     summary: d.summary,
-    items: d.items.map((it) => ({ ...it, title: gold[it.i].title, link: gold[it.i].link, source: gold[it.i].source, published: gold[it.i].published })),
+    items: d.items.map((it) => ({ ...it, title: news[it.i].title, link: news[it.i].link, source: news[it.i].source, published: news[it.i].published })),
     error: null,
     pending: false,
   };
