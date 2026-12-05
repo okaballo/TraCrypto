@@ -36,7 +36,10 @@ export default function CoinChart({ coin }: { coin: string }) {
     const pair = `${coin}USDT`;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#a3a3a3", panes: { separatorColor: "#262626" } },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#a3a3a3",
+        // RSI pane keeps a fixed height: no dragging the divider. It still stretches on its own price axis and shares the time axis.
+        panes: { separatorColor: "#262626", separatorHoverColor: "transparent", enableResize: false },
+      },
       grid: { vertLines: { color: "#1f1f1f" }, horzLines: { color: "#1f1f1f" } },
       timeScale: { timeVisible: tf !== "1d" && tf !== "1w", borderColor: "#262626" },
       rightPriceScale: { borderColor: "#262626" },
