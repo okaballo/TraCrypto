@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ColorType, createChart, createSeriesMarkers, LineSeries, type SeriesMarker, type UTCTimestamp } from "lightweight-charts";
+import { useEffect, useState } from "react";
 import { API } from "@/lib/binance";
-import { changeSince, type Direction } from "@/lib/digest";
+import { changeSince, goldDollarRelation, type Direction, type Relation } from "@/lib/digest";
 import type { GoldDigestResponse } from "@/lib/news";
 import PanelTitle from "./PanelTitle";
 
@@ -11,9 +10,14 @@ type Point = { time: number; value: number };
 type Data = { gold: Point[]; dxy: Point[]; dxyError: boolean; digest: GoldDigestResponse | null };
 
 const REFRESH_MS = 5 * 60_000;
-const HOUR = 3600;
-
-const COLOR: Record<Direction, string> = { up: "#10b981", down: "#ef4444", neutral: "#737373" };
+const DAY = 86_400;
+const PERIODS = { "24h": DAY, "7d": 7 * DAY } as const;
+type Period = keyof typeof PERIODS;
+const TONE: Record<Relation["tone"], string> = {
+  normal: "border-emerald-500/30 bg-emerald-500/10 text-emerald-100",
+  unusual: "border-amber-500/30 bg-amber-500/10 text-amber-100",
+  neutral: "border-neutral-700 bg-neutral-900 text-neutral-200",
+};
 const AR_DIR: Record<Direction, string> = { up: "▲ صعود", down: "▼ هبوط", neutral: "■ محايد" };
 const CHIP: Record<Direction, string> = {
   up: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -46,10 +50,23 @@ async function load(): Promise<Data> {
   };
 }
 
-/** PAXG page: gold vs US Dollar Index with a marker per gold headline, and an Arabic news digest. */
+function Tile({ label, value, change }: { label: string; value: string; change: number | null }) {
+  const up = change !== null && change >= 0;
+  return (
+    <div className="rounded-lg bg-neutral-900 p-3">
+      <p className="text-xs text-neutral-400">{label}</p>
+      <p className="text-xl font-semibold tabular-nums">{value}</p>
+      <p className={`text-lg font-semibold tabular-nums ${change === null ? "text-neutral-500" : up ? "text-emerald-400" : "text-red-400"}`}>
+        {change === null ? "—" : `${up ? "▲" : "▼"} ${pct(change)}`}
+      </p>
+    </div>
+  );
+}
+
+/** PAXG page: a plain gold-vs-dollar scoreboard, and an Arabic news digest. */
 export default function GoldInsights() {
-  const box = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<Data | null>(null);
+  const [period, setPeriod] = useState<Period>("24h");
 
   useEffect(() => {
     let alive = true;
@@ -62,85 +79,66 @@ export default function GoldInsights() {
     };
   }, []);
 
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !data || data.gold.length === 0) return;
-    const chart = createChart(el, {
-      autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#a3a3a3" },
-      grid: { vertLines: { color: "#1f1f1f" }, horzLines: { color: "#1f1f1f" } },
-      timeScale: { timeVisible: true, borderColor: "#262626" },
-      rightPriceScale: { borderColor: "#262626" },
-      leftPriceScale: { visible: data.dxy.length > 0, borderColor: "#262626" },
-      handleScroll: { vertTouchDrag: false }, // let vertical swipes scroll the page on phones
-    });
-    const line = (color: string, priceScaleId: "left" | "right", points: Point[]) => {
-      const s = chart.addSeries(LineSeries, { color, lineWidth: 2, priceScaleId, priceLineVisible: false });
-      s.setData(points.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
-      return s;
-    };
-    const gold = line("#fbbf24", "right", data.gold);
-    const dxy = data.dxy.length ? line("#38bdf8", "left", data.dxy) : null;
-
-    // One arrow per headline on each line: the AI's expected direction, placed at the hour it was published.
-    // Markers must sit on an existing point: gold trades 24/7, the dollar index skips weekends, so snap to the next point.
-    const at = (points: Point[], t: number) => points.find((p) => p.time >= t)?.time;
-    const markers = (pick: "gold" | "usd", points: Point[]): SeriesMarker<UTCTimestamp>[] =>
-      (data.digest?.items ?? [])
-        .flatMap((it) => {
-          const time = at(points, Math.floor(it.published / 1000 / HOUR) * HOUR);
-          const dir = it[pick];
-          if (time === undefined) return [];
-          return [{
-            time: time as UTCTimestamp,
-            position: dir === "up" ? "belowBar" : dir === "down" ? "aboveBar" : "inBar",
-            shape: dir === "up" ? "arrowUp" : dir === "down" ? "arrowDown" : "circle",
-            color: COLOR[dir],
-          } as SeriesMarker<UTCTimestamp>];
-        })
-        .sort((a, b) => a.time - b.time);
-    createSeriesMarkers(gold, markers("gold", data.gold));
-    if (dxy) createSeriesMarkers(dxy, markers("usd", data.dxy));
-    chart.timeScale().fitContent();
-    return () => chart.remove();
-  }, [data]);
 
   const digest = data?.digest;
   // Headlines with no effect on gold or the dollar (price lists, listings) are noise in the list; just count them.
   const relevant = digest?.items.filter((it) => it.gold !== "neutral" || it.usd !== "neutral") ?? [];
   const hidden = (digest?.items.length ?? 0) - relevant.length;
   const goldNow = data?.gold.at(-1)?.value;
-  const dxyNow = data?.dxy.at(-1)?.value;
+  const dxyLast = data?.dxy.at(-1);
+  // Gold trades 24/7; the dollar index stops on weekends, so measure it back from its own last update.
+  const goldChange = data?.gold.length ? changeSince(data.gold, data.gold[data.gold.length - 1].time - PERIODS[period]) : null;
+  const dxyChange = dxyLast ? changeSince(data!.dxy, dxyLast.time - PERIODS[period]) : null;
+  const goldTime = data?.gold.at(-1)?.time; // gold trades 24/7, so its latest candle is "now"
+  const dxyClosed = dxyLast !== undefined && goldTime !== undefined && goldTime - dxyLast.time > 6 * 3600;
+  const relation = goldChange !== null && dxyChange !== null ? goldDollarRelation(goldChange, dxyChange) : null;
 
   return (
     <div className="grid gap-6">
       <section className="rounded-xl border border-neutral-800 p-4" aria-label="Gold versus US dollar">
         <PanelTitle
-          title="Gold vs US Dollar (7 days, 1H)"
+          title="Gold vs US Dollar"
           right={
-            <span className="text-xs tabular-nums text-neutral-400">
-              <span className="text-amber-400">Gold {goldNow ? `$${goldNow.toFixed(2)}` : "…"}</span> ·{" "}
-              <span className="text-sky-400">DXY {dxyNow ? dxyNow.toFixed(2) : "…"}</span>
-            </span>
+            <div role="group" aria-label="Period" className="flex gap-1 rounded-lg bg-neutral-900 p-1">
+              {(Object.keys(PERIODS) as Period[]).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPeriod(p)}
+                  aria-pressed={period === p}
+                  className={`rounded-md px-3 py-1 text-sm ${period === p ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-white"}`}
+                >
+                  {p === "24h" ? "24 hours" : "7 days"}
+                </button>
+              ))}
+            </div>
           }
         >
           <p>
-            <strong className="text-amber-400">Gold (PAXG)</strong>, right axis, and the <strong className="text-sky-400">US Dollar Index (DXY)</strong>,
-            left axis: the dollar against six major currencies. They usually move in opposite directions: a weaker dollar makes gold cheaper for
-            the rest of the world and pushes its dollar price up.
+            Gold and the US dollar usually move in <strong className="text-white">opposite directions</strong>. Gold is priced in dollars, so when
+            the dollar gets weaker, gold gets cheaper for the rest of the world, more people buy it, and its price goes up. When the dollar gets
+            stronger, gold usually goes down.
           </p>
           <p>
-            Each arrow is one gold headline at the hour it was published: <span className="text-emerald-400">▲</span> the AI expects a rise,{" "}
-            <span className="text-red-400">▼</span> a fall, ● no clear effect, shown on both lines. The summary below shows what actually happened
-            since each headline.
+            The two boxes show how much each one moved over the chosen period. The sentence underneath tells you what that combination means.
           </p>
-          <p className="text-neutral-500">The dollar index doesn&apos;t trade on weekends, so its line pauses then. Dollar data comes from Yahoo Finance.</p>
+          <p className="text-neutral-500">
+            &quot;US Dollar&quot; is the US Dollar Index (DXY): the dollar against six major currencies, from Yahoo Finance. It doesn&apos;t trade
+            on weekends.
+          </p>
         </PanelTitle>
-        <div ref={box} className="h-[300px] w-full" />
-        {data?.dxyError && <p className="mt-2 text-xs text-amber-300">Dollar index data is unavailable right now; showing gold only.</p>}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Tile label="Gold (1 ounce)" value={goldNow ? `$${goldNow.toFixed(2)}` : "…"} change={goldChange} />
+          <Tile label="US Dollar (DXY)" value={dxyLast ? dxyLast.value.toFixed(2) : data?.dxyError ? "Unavailable" : "…"} change={dxyChange} />
+        </div>
+
+        {relation && <p className={`mt-3 rounded-lg border px-3 py-2 text-sm font-medium ${TONE[relation.tone]}`}>{relation.text}</p>}
         <p className="mt-2 text-xs text-neutral-500">
-          <span className="text-amber-400">━ Gold</span> · <span className="text-sky-400">━ DXY</span> · <span className="text-emerald-400">▲</span>/
-          <span className="text-red-400">▼</span> expected effect of each gold headline
+          Rule of thumb: dollar <span className="text-red-400">▼</span> → gold <span className="text-emerald-400">▲</span> · dollar{" "}
+          <span className="text-emerald-400">▲</span> → gold <span className="text-red-400">▼</span>
+          {dxyClosed && dxyLast && (
+            <> · Dollar market closed, last update {new Date(dxyLast.time * 1000).toLocaleString("en-US", { weekday: "short", hour: "numeric" })}</>
+          )}
         </p>
       </section>
 
@@ -159,6 +157,8 @@ export default function GoldInsights() {
           <p className="text-sm text-neutral-500">جارٍ تحضير الملخص…</p>
         ) : !digest.aiEnabled ? (
           <p className="text-sm text-amber-200">الملخص يحتاج إلى مفتاح GROQ_API_KEY.</p>
+        ) : digest.pending ? (
+          <p className="text-sm text-neutral-500">جارٍ تحضير الملخص… (حدّ الاستخدام المجاني للذكاء الاصطناعي، سيظهر خلال دقائق)</p>
         ) : digest.error ? (
           <p className="text-sm text-neutral-400">
             تعذّر إنشاء الملخص الآن، سيُعاد المحاولة تلقائياً. <bdi dir="ltr" className="text-xs text-neutral-500">{digest.error}</bdi>

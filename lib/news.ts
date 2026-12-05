@@ -101,13 +101,14 @@ async function digest(input: string, count: number): Promise<DigestResult> {
 }
 
 export type GoldDigestItem = DigestItem & Pick<Article, "title" | "link" | "source" | "published">;
-export type GoldDigestResponse = { aiEnabled: boolean; summary: string | null; items: GoldDigestItem[]; error: string | null };
+// pending: Groq rate limit hit (normal right after a deploy); the summary appears on a later refresh.
+export type GoldDigestResponse = { aiEnabled: boolean; summary: string | null; items: GoldDigestItem[]; error: string | null; pending: boolean };
 
 /** Arabic summary of the current gold headlines, each joined back to its source article (links never come from the model). */
 export async function getGoldDigest(): Promise<GoldDigestResponse> {
   const { items, aiEnabled } = await getNews();
   const gold = items.filter((i) => i.topic === "gold");
-  if (!aiEnabled || gold.length === 0) return { aiEnabled, summary: null, items: [], error: null };
+  if (!aiEnabled || gold.length === 0) return { aiEnabled, summary: null, items: [], error: null, pending: false };
 
   const input = gold
     .map((g, i) => {
@@ -116,12 +117,14 @@ export async function getGoldDigest(): Promise<GoldDigestResponse> {
     })
     .join("\n\n");
   const d = await digest(input, gold.length);
-  if (d.error !== undefined) return { aiEnabled, summary: null, items: [], error: d.error };
+  // A rate limit is temporary and its message includes the Groq org ID: report it as pending, not as an error.
+  if (d.error !== undefined) return { aiEnabled, summary: null, items: [], error: d.status === 429 ? null : d.error, pending: d.status === 429 };
   return {
     aiEnabled,
     summary: d.summary,
     items: d.items.map((it) => ({ ...it, title: gold[it.i].title, link: gold[it.i].link, source: gold[it.i].source, published: gold[it.i].published })),
     error: null,
+    pending: false,
   };
 }
 

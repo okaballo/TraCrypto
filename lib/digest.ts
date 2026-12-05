@@ -45,3 +45,22 @@ export function changeSince(points: { time: number; value: number }[], since: nu
   if (!start || !end || end.time === start.time) return null;
   return ((end.value - start.value) / start.value) * 100;
 }
+
+export type Relation = { tone: "normal" | "unusual" | "neutral"; text: string };
+
+/**
+ * Plain-language read of gold vs the dollar over the same period (both in %).
+ * Moves under `flat` % count as "no real move" (the dollar index rarely moves more than ~0.5% a day). Usual pattern: dollar down -> gold up.
+ */
+export function goldDollarRelation(gold: number, usd: number, flat = 0.05): Relation {
+  const g = Math.abs(gold) < flat ? 0 : Math.sign(gold);
+  const u = Math.abs(usd) < flat ? 0 : Math.sign(usd);
+  if (u === 0 && g === 0) return { tone: "neutral", text: "Quiet: neither gold nor the dollar has moved much." };
+  if (u === 0) return { tone: "neutral", text: `The dollar is flat, so gold is moving ${g > 0 ? "up" : "down"} for other reasons (news, demand).` };
+  if (g === 0) return { tone: "neutral", text: `The dollar is ${u > 0 ? "rising" : "falling"}, but gold isn't reacting yet.` };
+  if (u < 0 && g > 0) return { tone: "normal", text: "Normal pattern: a weaker dollar is helping gold go up." };
+  if (u > 0 && g < 0) return { tone: "normal", text: "Normal pattern: a stronger dollar is pushing gold down." };
+  return g > 0
+    ? { tone: "unusual", text: "Unusual: both are rising. This often means fear, with people buying safe havens." }
+    : { tone: "unusual", text: "Unusual: both are falling. Gold is weak for reasons other than the dollar." };
+}
