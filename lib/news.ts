@@ -1,17 +1,22 @@
 import { cacheLife } from "next/cache";
 import { COINS } from "./coins";
+import { parseDigest, type DigestItem } from "./digest";
 import { parseImpact, type Impact } from "./impact";
 import { parseRss, type Article } from "./rss";
 
 type Topic = "crypto" | "gold";
+const GOLD_SITES = ["reuters.com", "kitco.com", "fxstreet.com", "cnbc.com", "bloomberg.com", "marketwatch.com", "investing.com", "fxempire.com",
+  "mining.com", "ft.com", "wsj.com", "barrons.com", "economictimes.indiatimes.com", "businessinsider.com", "forbes.com"];
+const GOLD_QUERY = `gold (price OR prices OR ounce OR XAU) (${GOLD_SITES.map((d) => `site:${d}`).join(" OR ")}) when:2d`;
 const FEEDS: [source: string, url: string, topic: Topic][] = [
   ["CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/", "crypto"],
   ["Cointelegraph", "https://cointelegraph.com/rss", "crypto"],
   ["Decrypt", "https://decrypt.co/feed", "crypto"],
   ["The Block", "https://www.theblock.co/rss.xml", "crypto"],
   ["Bitcoin Magazine", "https://bitcoinmagazine.com/.rss/full/", "crypto"],
-  // Gold publishers (Kitco, BullionVault...) don't offer working feeds; Google News aggregates them. Excludes "gold rate today" price lists.
-  ["Google News", "https://news.google.com/rss/search?q=%22gold+price%22+OR+%22gold+prices%22+OR+bullion+-%22gold+rate%22+when:1d&hl=en-US&gl=US&ceid=US:en", "gold"],
+  // Gold publishers don't offer working feeds of their own; Google News searches them. Limited to financial outlets:
+  // an open search returned shop listings, spam pages and YouTube clips.
+  ["Google News", `https://news.google.com/rss/search?q=${encodeURIComponent(GOLD_QUERY)}&hl=en-US&gl=US&ceid=US:en`, "gold"],
 ];
 // Per topic, so busy gold coverage can't crowd out crypto. Already-analyzed headlines come from cache for free.
 const LIMITS: Record<Topic, { show: number; analyze: number }> = { crypto: { show: 30, analyze: 15 }, gold: { show: 8, analyze: 8 } };
@@ -29,39 +34,95 @@ PAXG is a token backed 1:1 by physical gold: it moves with the gold price (inter
 If the news is unlikely to move any listed coin, return an empty effects array. Don't invent facts beyond the text.
 Reply ONLY with JSON: {"effects":[{"coin":"BTC","sentiment":"bullish|bearish|neutral","impact":"low|medium|high","reason":"1-2 sentences on why, for a trader"}],"horizon":"hours|days|weeks"}`;
 
-type Analyzed = { impact: Impact | null; error?: undefined } | { impact?: undefined; error: string; status: number };
+type GroqResult = { content: string; error?: undefined } | { content?: undefined; error: string; status: number };
 
-/**
- * One Groq call per headline. Successes are cached remotely for days; failures only for seconds so they retry.
- * Errors are returned as data, not thrown: thrown errors lose their message crossing the cache boundary in production.
- */
-async function analyze(title: string, summary: string): Promise<Analyzed> {
-  "use cache: remote";
-
+/** One JSON-mode chat call. Errors come back as data: thrown errors lose their message crossing the cache boundary in production. */
+async function groqJson(system: string, user: string, maxTokens: number): Promise<GroqResult> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: process.env.GROQ_MODEL || DEFAULT_MODEL,
       temperature: 0.2,
-      max_completion_tokens: 1024, // reasoning models spend part of this thinking
+      max_completion_tokens: maxTokens, // reasoning models spend part of this thinking
       reasoning_effort: "low",
       include_reasoning: false,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: `Headline: ${title}\nSummary: ${summary || "(none)"}` },
+        { role: "system", content: system },
+        { role: "user", content: user },
       ],
     }),
   });
   if (!res.ok) {
-    cacheLife("seconds");
     const body = await res.json().catch(() => null);
     return { status: res.status, error: `Groq ${res.status}: ${String(body?.error?.message ?? res.statusText).slice(0, 200)}` };
   }
-  cacheLife("days");
   const data = await res.json();
-  return { impact: parseImpact(data.choices?.[0]?.message?.content ?? "", COINS) };
+  return { content: data.choices?.[0]?.message?.content ?? "" };
+}
+
+type Analyzed = { impact: Impact | null; error?: undefined } | { impact?: undefined; error: string; status: number };
+
+/** One Groq call per headline. Successes are cached remotely for days; failures only for seconds so they retry. */
+async function analyze(title: string, summary: string): Promise<Analyzed> {
+  "use cache: remote";
+  const r = await groqJson(SYSTEM, `Headline: ${title}\nSummary: ${summary || "(none)"}`, 1024);
+  if (r.error !== undefined) {
+    cacheLife("seconds");
+    return r;
+  }
+  cacheLife("days");
+  return { impact: parseImpact(r.content, COINS) };
+}
+
+const DIGEST_SYSTEM = `You are a gold market analyst writing for an Arabic-speaking trader. You get recent gold headlines, each with an index [i] and, when available, an existing assessment of its effect on gold.
+Write in clear, simple Modern Standard Arabic. Be brief.
+Reply ONLY with JSON: {"summary":"2-3 sentences: the overall picture for gold right now and the main drivers","items":[{"i":0,"headline":"the headline in Arabic","explanation":"1-2 sentences: what happened","gold":"up|down|neutral","usd":"up|down|neutral","why":"1-2 sentences: why this pushes gold (and the US dollar) that way"}]}
+Rules: gold = expected effect on the gold price; usd = expected effect on the US dollar's strength. When an assessment is given, keep the gold direction consistent with it. Include each headline once; merge exact duplicates. Don't invent facts beyond the text.`;
+
+type DigestResult = { summary: string; items: DigestItem[]; error?: undefined } | { summary?: undefined; items?: undefined; error: string; status: number };
+
+/** One Groq call per distinct set of gold headlines (the input is the cache key). */
+async function digest(input: string, count: number): Promise<DigestResult> {
+  "use cache: remote";
+  const r = await groqJson(DIGEST_SYSTEM, input, 3000); // Arabic output takes more tokens than English
+  if (r.error !== undefined) {
+    cacheLife("seconds");
+    return r;
+  }
+  const d = parseDigest(r.content, count);
+  if (!d) {
+    cacheLife("minutes");
+    return { error: "The AI returned an unusable summary; retrying shortly.", status: 502 };
+  }
+  cacheLife("days");
+  return d;
+}
+
+export type GoldDigestItem = DigestItem & Pick<Article, "title" | "link" | "source" | "published">;
+export type GoldDigestResponse = { aiEnabled: boolean; summary: string | null; items: GoldDigestItem[]; error: string | null };
+
+/** Arabic summary of the current gold headlines, each joined back to its source article (links never come from the model). */
+export async function getGoldDigest(): Promise<GoldDigestResponse> {
+  const { items, aiEnabled } = await getNews();
+  const gold = items.filter((i) => i.topic === "gold");
+  if (!aiEnabled || gold.length === 0) return { aiEnabled, summary: null, items: [], error: null };
+
+  const input = gold
+    .map((g, i) => {
+      const e = g.analysis?.effects.find((x) => x.coin === "PAXG");
+      return `[${i}] ${g.title}\nSummary: ${g.summary || "(none)"}\nAssessment: ${e ? `gold ${e.sentiment} (${e.impact} impact): ${e.reason}` : "(none)"}`;
+    })
+    .join("\n\n");
+  const d = await digest(input, gold.length);
+  if (d.error !== undefined) return { aiEnabled, summary: null, items: [], error: d.error };
+  return {
+    aiEnabled,
+    summary: d.summary,
+    items: d.items.map((it) => ({ ...it, title: gold[it.i].title, link: gold[it.i].link, source: gold[it.i].source, published: gold[it.i].published })),
+    error: null,
+  };
 }
 
 async function fetchFeed([source, url, topic]: (typeof FEEDS)[number]): Promise<(Article & { topic: Topic })[]> {

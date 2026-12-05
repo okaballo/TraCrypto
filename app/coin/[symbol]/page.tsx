@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import CoinChart from "@/app/components/CoinChart";
+import GoldInsights from "@/app/components/GoldInsights";
 import NewsFeed from "@/app/components/NewsFeed";
 import { COINS } from "@/lib/coins";
 
@@ -21,6 +22,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
         <h1 className="mt-2 text-2xl font-bold tracking-tight">{coin} / USDT</h1>
       </header>
       <CoinChart coin={coin} />
+      {coin === "PAXG" && <GoldInsights />}
       <NewsFeed coin={coin} limit={10} />
     </main>
   );

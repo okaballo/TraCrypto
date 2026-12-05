@@ -8,12 +8,15 @@ export default function PanelTitle({
   id,
   className = "font-semibold",
   right,
+  label,
   children,
 }: {
   title: string;
   id?: string;
   className?: string;
   right?: ReactNode;
+  /** Screen-reader name for the "?" button; defaults to English "What is {title}?". */
+  label?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +31,7 @@ export default function PanelTitle({
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={helpId}
-          aria-label={`What is ${title}?`}
+          aria-label={label ?? `What is ${title}?`}
           // after: pseudo-element enlarges the tap target without making the circle bigger
           className={`relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs after:absolute after:-inset-2.5 after:content-[''] ${
             open ? "border-neutral-400 bg-neutral-700 text-white" : "border-neutral-700 text-neutral-400 hover:border-neutral-500 hover:text-white"
